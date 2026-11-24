@@ -133,6 +133,7 @@ export type QuotePlanCategory =
   | 'acusa'
   | 'premier_mm'
   | 'premier_max'
+  | 'new_benefits'
   | 'aca'
   | 'custom';
 
@@ -150,6 +151,7 @@ export type AfiLevel = 'hsa3500' | 'copay3500';
 export type AcusaLevel = 'bronze2' | 'silver2';
 export type PremierMmLevel = 'mm2500' | 'mm5000' | 'mm7500';
 export type PremierMaxLevel = 'max1000' | 'max2000' | 'max3000';
+export type NewBenefitsLevel = 'basic' | 'standard' | 'premium';
 
 export interface QuotePlan {
   id: string;
@@ -184,6 +186,7 @@ export interface QuotePlan {
   acusaLevel?: AcusaLevel;
   premierMmLevel?: PremierMmLevel;
   premierMaxLevel?: PremierMaxLevel;
+  newBenefitsLevel?: NewBenefitsLevel;
   subtitleTag?: string;
   enrollmentFee?: string;
   enrollmentFeeLabel?: string;

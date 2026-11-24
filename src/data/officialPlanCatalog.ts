@@ -10,6 +10,7 @@ import {
   MedMaxAgeBracket,
   MedMaxDeductibleTier,
   MedMaxScope,
+  NewBenefitsLevel,
   PremierMaxLevel,
   PremierMmLevel,
   PresidioLevel,
@@ -1085,6 +1086,87 @@ export const PREMIER_MAX_SPECS: Record<PremierMaxLevel, PremierMaxSpec> = {
 };
 
 // ============================================================
+// 7D. NEW BENEFITS (BASIC $25 / STANDARD $40 / PREMIUM $60)
+// ============================================================
+
+export const NEW_BENEFITS_EXCLUDED_STATES = ['IA', 'NY', 'VT', 'WA'];
+
+export interface NewBenefitsSpec {
+  level: NewBenefitsLevel;
+  title: string;
+  shortLabel: string;
+  tierLabel: string;
+  monthlyRate: number;
+  moopLabel: string;
+  pcpLabel: string;
+  specialistLabel: string;
+  rxLabel: string;
+  urgenciesLabel: string;
+  extraBenefitLabel: string;
+  bullets: string[];
+}
+
+export const NEW_BENEFITS_SPECS: Record<NewBenefitsLevel, NewBenefitsSpec> = {
+  basic: {
+    level: 'basic',
+    title: 'New Benefits Basic',
+    shortLabel: 'Basic ($25)',
+    tierLabel: 'Membresía de Descuentos Médicos y Bienestar ($25/mes • No es seguro)',
+    monthlyRate: 25,
+    moopLabel: 'No aplica (Programa de descuentos con pago directo al proveedor)',
+    pcpLabel: 'Telemedicina 24/7 a $0 por visita (teléfono, app o video)',
+    specialistLabel: 'Descuentos Dental (limpiezas/rayos X/coronas) y Visión (10%-60%)',
+    rxLabel: 'NB Rx (ahorro en recetas) + Suministros Diabéticos (10%-50%)',
+    urgenciesLabel: 'Descuentos en Labs (10%-80%), Imágenes (MRI/CT/Rayos X) y Audición',
+    extraBenefitLabel:
+      'Incluye Telemedicina $0 24/7, Dental, Visión, Farmacia NB Rx, Consejería 24/7, Asesoría Financiera, Labs, Imágenes, Audición y Suministros Diabéticos.',
+    bullets: [
+      'Consultas 24/7 y Apoyo Personal: Médico disponible 24/7 por teléfono, app o video a $0 por consulta, consejería emocional 24/7 por teléfono y asesoría financiera 1 a 1 en vivo con recursos online.',
+      'Descuentos Médicos y Bienestar Incluidos: Dental (limpiezas, rayos X y coronas), Visión (10% a 60% menos en lentes, contacto y cirugía láser), Farmacia NB Rx, Laboratorios (10% a 80% menos), Imágenes diagnósticas (MRI, CT, ultrasonido, rayos X, mamografía), Audición y suministros diabéticos a domicilio (10% a 50% menos).',
+      'Condiciones Claras: Tarifa fija de $25/mes (NO es seguro médico ACA). Cancelación disponible dentro de los primeros 30 días. Acceso inmediato en app New Benefits y MemberPortal.NewBenefits.com. No disponible en IA, NY, VT ni WA.'
+    ]
+  },
+  standard: {
+    level: 'standard',
+    title: 'New Benefits Standard',
+    shortLabel: 'Standard ($40)',
+    tierLabel: 'Membresía Completa de Salud, Terapia y Asistencia ($40/mes • No es seguro)',
+    monthlyRate: 40,
+    moopLabel: 'No aplica (Programa de descuentos con pago directo al proveedor)',
+    pcpLabel: 'Telemedicina 24/7 $0 + Teladoc Salud Mental $0 por sesión',
+    specialistLabel: 'Todo Basic + Health Advocate™, Doctors Online y Med. Alternativa (20%-50%)',
+    rxLabel: 'NB Rx + Suministros Diabéticos + Descuentos en Mascotas (Pet Care)',
+    urgenciesLabel: 'Asistencia Global en Viajes 24/7 + Labs (10%-80%) e Imágenes',
+    extraBenefitLabel:
+      'Todo Basic + Teladoc Salud Mental $0, Health Advocate™, Doctors Online, Medicina Alternativa, Cuidadores, Fertilidad, LawAssure Legal, Viajes y Mascotas.',
+    bullets: [
+      'Todo lo del Plan Basic + Terapia Psicológica $0: Telemedicina 24/7 ($0 por visita), Teladoc Mental Health ($0 por sesión confidencial con terapeutas con licencia), Doctors Online (guía médica confiable) y Medicina Alternativa (20% a 50% de ahorro).',
+      'Asistencia Médica, Legal, Viajes y Familia: Health Advocate™ (enfermeros y expertos que te ayudan con facturas médicas y seguros), Apoyo a Cuidadores, Fertilidad (WINFertility), LawAssure (creación de testamentos, poderes y contratos de renta online), Asistencia Global en Viajes 24/7 y descuentos Pet Care para mascotas.',
+      'Ahorros Base y Reglas ($40/mes): También incluye Dental, Visión (10%-60%), NB Rx, Consejería 24/7, Asesoría Financiera, Labs (10%-80%), Imágenes, Audición y Suministros Diabéticos. NO es seguro médico; 30 días para cancelar. No disponible en IA, NY, VT ni WA.'
+    ]
+  },
+  premium: {
+    level: 'premium',
+    title: 'New Benefits Premium',
+    shortLabel: 'Premium ($60)',
+    tierLabel: 'Membresía Total: Salud + Identidad Aura $5M + Grúa 24/7 ($60/mes • No es seguro)',
+    monthlyRate: 60,
+    moopLabel: 'No aplica (Programa de descuentos + Protección Aura $5M contra robo de identidad)',
+    pcpLabel: 'Telemedicina 24/7 $0 + Teladoc Salud Mental $0 por sesión',
+    specialistLabel: 'Todo Standard + Aura DigitalGuard ($5M) + LawAssure Enhanced',
+    rxLabel: 'NB Rx + Instant Deals (cupones en miles de comercios) + Mascotas',
+    urgenciesLabel: 'Asistencia Vial / Grúa 24/7 + Viajes 24/7 + Labs e Imágenes',
+    extraBenefitLabel:
+      'Todo Standard + Asistencia Vial/Grúa 24/7, Aura DigitalGuard Complete Family ($5M robo de identidad), LawAssure Enhanced y descuentos Instant Deals.',
+    bullets: [
+      'Todo lo de Basic y Standard Incluido: Telemedicina 24/7 ($0), Teladoc Salud Mental ($0), Health Advocate™, Doctors Online, Dental, Visión, Farmacia NB Rx, Labs (10%-80%), Imágenes, Medicina Alternativa, Cuidadores, Fertilidad, Audición, Suministros Diabéticos y Mascotas.',
+      'Beneficios Exclusivos Premium ($60/mes): Asistencia Vial 24/7 en carretera (llanta ponchada, batería, cerrajero, colisión y grúa; máx. 5 servicios/año), Aura DigitalGuard Complete Family (protección digital familiar y seguro de $5M contra robo de identidad), LawAssure Enhanced (documentos legales avanzados) e Instant Deals (descuentos al instante en miles de tiendas).',
+      'Condiciones Claras: Tarifa fija de $60/mes (NO es seguro médico ACA). Incluye período de cancelación de 30 días y tarjetas digitales desde la app New Benefits. No disponible en IA, NY, VT ni WA.'
+    ]
+  }
+};
+
+// ============================================================
 // 8. SANITAS CARE PLUS & HOSPITALWISE BUNDLE 1
 // ============================================================
 
@@ -1315,6 +1397,23 @@ export const isPremierMaxPlan = (plan: QuotePlan): boolean => {
   return text.includes('premier max') || /\bmax\s*(1000|2000|3000)\b/.test(text);
 };
 
+export const detectNewBenefitsLevelFromText = (text: string): NewBenefitsLevel => {
+  const lower = String(text || '').toLowerCase();
+  if (lower.includes('premium') || lower.includes('aura') || lower.includes('roadside') || lower.includes('60')) {
+    return 'premium';
+  }
+  if (lower.includes('basic') || lower.includes('básico') || lower.includes('basico') || lower.includes('25')) {
+    return 'basic';
+  }
+  return 'standard';
+};
+
+export const isNewBenefitsPlan = (plan: QuotePlan): boolean => {
+  if (plan.planCategory === 'new_benefits') return true;
+  const text = `${plan.company} ${plan.planName} ${plan.tier}`.toLowerCase();
+  return text.includes('new benefits') || text.includes('newbenefits');
+};
+
 export const isHospitalWisePlan = (plan: QuotePlan): boolean => {
   if (plan.planCategory === 'hospitalwise') return true;
   const text = `${plan.company} ${plan.planName}`.toLowerCase();
@@ -1401,6 +1500,10 @@ export const getExactOfficialBulletsForPlan = (plan: QuotePlan): string[] => {
   if (isPremierMaxPlan(plan)) {
     const level = plan.premierMaxLevel || detectPremierMaxLevelFromText(`${plan.planName} ${plan.tier}`);
     return PREMIER_MAX_SPECS[level].bullets;
+  }
+  if (isNewBenefitsPlan(plan)) {
+    const level = plan.newBenefitsLevel || detectNewBenefitsLevelFromText(`${plan.planName} ${plan.tier}`);
+    return NEW_BENEFITS_SPECS[level].bullets;
   }
   if (isHospitalWisePlan(plan)) {
     const level =
@@ -1725,6 +1828,31 @@ export const enforceOfficialCatalogOnPlan = (
     };
   }
 
+  if (isNewBenefitsPlan(plan)) {
+    const level = plan.newBenefitsLevel || detectNewBenefitsLevelFromText(`${plan.planName} ${plan.tier}`);
+    const spec = NEW_BENEFITS_SPECS[level];
+    return {
+      ...plan,
+      planCategory: 'new_benefits',
+      newBenefitsLevel: level,
+      company: 'New Benefits',
+      planName: spec.title,
+      tier: spec.tierLabel,
+      subtitleTag: `NEW BENEFITS • ${spec.shortLabel.toUpperCase()} • PROGRAMA DE DESCUENTOS (NO SEGURO)`,
+      premium: parseMoney(plan.premium) > 0 ? plan.premium : spec.monthlyRate.toFixed(2),
+      deductible: '$0 (Membresía de descuentos)',
+      moop: spec.moopLabel,
+      primaryCare: spec.pcpLabel,
+      specialist: spec.specialistLabel,
+      genericRx: spec.rxLabel,
+      urgencies: spec.urgenciesLabel,
+      highlights: spec.bullets,
+      extraBenefit: spec.extraBenefitLabel,
+      hasSanitasFee: false,
+      hasEnrollmentFee: false
+    };
+  }
+
   if (isHospitalWisePlan(plan)) {
     const level =
       plan.hospitalwiseLevel || detectHospitalWiseLevelFromText(`${plan.planName} ${plan.tier}`);
@@ -1916,9 +2044,9 @@ export const evaluateGeoAndAgeEligibility = (
       : `⚠️ Presidio Fortress Plan NO está disponible en ${stateCode}: habilitado SOLO en Texas (TX).`;
 
   const hpgNote = hpgRestrictedState
-    ? `Variación estatal (${stateCode}): Verificar reglas locales de HPG.${hwDetail}${guardDetail}${!presidioAvailable ? ` Presidio Fortress: SOLO disponible en TX.` : ''}`
+    ? `Variación estatal (${stateCode}): Verificar reglas locales de HPG.${hwDetail}${guardDetail}${!presidioAvailable ? ` Presidio Fortress: SOLO disponible en TX.` : ''}${NEW_BENEFITS_EXCLUDED_STATES.includes(stateCode) ? ` New Benefits NO disponible en ${stateCode}.` : ''}`
     : stateCode
-      ? `Estado ${stateCode}: HPG, Guard${guardAvailable ? ' (disponible)' : ' (no disponible)'}, HospitalWise${hwAvailable ? ' (disponible)' : ' (no disponible)'}, Affordable Choice, Presidio${presidioAvailable ? ' (disponible TX)' : ' (SOLO en TX)'}, MedMax, Premier Major Medical, Premier Max, BMI-PHCS, AFI y ACUSA.${hwDetail}${guardDetail}`
+      ? `Estado ${stateCode}: HPG, Guard${guardAvailable ? ' (disponible)' : ' (no disponible)'}, HospitalWise${hwAvailable ? ' (disponible)' : ' (no disponible)'}, Affordable Choice, Presidio${presidioAvailable ? ' (disponible TX)' : ' (SOLO en TX)'}, MedMax, Premier Major Medical, Premier Max, BMI-PHCS, AFI, ACUSA y New Benefits${NEW_BENEFITS_EXCLUDED_STATES.includes(stateCode) ? ' (no disponible en IA/NY/VT/WA)' : ''}.${hwDetail}${guardDetail}`
       : 'Ingresa un Estado o ZIP Code de 5 dígitos para validar disponibilidad regional.';
 
   let ageNote = '';
