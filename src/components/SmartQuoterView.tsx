@@ -8,6 +8,7 @@ import {
   GuardPlanLevel,
   HospitalWiseLevel,
   HpgPlanLevel,
+  MaxGuardLevel,
   MedMaxAgeBracket,
   MedMaxDeductibleTier,
   MedMaxScope,
@@ -42,6 +43,10 @@ import {
   HOSPITALWISE_OFFICIAL_BULLETS,
   HOSPITALWISE_SPECS,
   HPG_SPECS,
+  MAXGUARD_AVAILABLE_STATES,
+  MAXGUARD_DEFAULT_WARNING,
+  MAXGUARD_SPECS,
+  MAXGUARD_UNAVAILABLE_STATES,
   MEDMAX_DEDUCTIBLE_OPTIONS,
   MEDMAX_DEFAULT_WARNING,
   MEDMAX_OFFICIAL_BULLETS,
@@ -58,6 +63,7 @@ import {
   detectGuardLevelFromText,
   detectHospitalWiseLevelFromText,
   detectHpgLevelFromText,
+  detectMaxGuardLevelFromText,
   detectMedMaxAgeBracket,
   detectNewBenefitsLevelFromText,
   detectPremierMaxLevelFromText,
@@ -81,6 +87,7 @@ import {
   isGuardPlan,
   isHpgPlan,
   isHospitalWisePlan,
+  isMaxGuardPlan,
   isMedMaxPlan,
   isNewBenefitsPlan,
   isPremierMaxPlan,
@@ -725,6 +732,56 @@ export const SmartQuoterView: React.FC<SmartQuoterViewProps> = ({
     setPlans(prev => [...prev, created]);
     setLastAddedPlanId(newId);
     onShowToast(`${spec.title} Agregado`, `Membresía de descuentos $${rate}/mes agregada.`, 'success');
+  };
+
+  const addMaxGuardPlan = (level: MaxGuardLevel = 'mg1500') => {
+    const newId = `plan_mg_${level}_` + Date.now();
+    const spec = MAXGUARD_SPECS[level];
+    const ageBracket = detectMedMaxAgeBracket(clientAges);
+    const famTier = detectEnrollFamilyTier(clientMembers, clientAges);
+    const rate = spec.rates[ageBracket][famTier].toFixed(2);
+    const created: QuotePlan = {
+      id: newId,
+      tag: `MAXGUARD PLUS ${spec.shortLabel}`,
+      planCategory: 'maxguard',
+      maxGuardLevel: level,
+      medmaxAgeBracket: ageBracket,
+      medmaxFamilyTier: famTier,
+      company: 'MaxGuard Plus (First Health EPO/RBP)',
+      planName: spec.title,
+      tier: `${spec.tierLabel} • Edad ${ageBracket} años`,
+      subtitleTag: `FIRST HEALTH EPO/RBP • MAXGUARD PLUS ${spec.shortLabel} • COPAGOS DESPUÉS DEL DEDUCIBLE`,
+      premium: rate,
+      hasEnrollmentFee: false,
+      hasSanitasFee: false,
+      deductible: spec.deductibleLabel,
+      moop: spec.moopLabel,
+      primaryCare: spec.pcpLabel,
+      specialist: spec.specialistLabel,
+      genericRx: spec.rxLabel,
+      urgencies: spec.urgenciesLabel,
+      deductibleWarning: MAXGUARD_DEFAULT_WARNING,
+      highlights: spec.bullets,
+      extraBenefit:
+        'Preventivo $0 y MyLiveDoc $0 inmediatos. PCP $40, Esp./UC $75, Lab/Rayos X $50, CT/MRI $400 y Cirugía amb. $250 aplican DESPUÉS del deducible.',
+      clientSummary: `${spec.title} (${ageBracket} años): $${rate}/mes • Ded. ${spec.deductibleLabel} • Copagos ambulatorios aplican DESPUÉS del deducible.`,
+      isRecommended: false
+    };
+    setPlans(prev => [...prev, created]);
+    setLastAddedPlanId(newId);
+    if (geoAge.detectedState && !geoAge.maxguardAvailable) {
+      onShowToast(
+        `${spec.title} Agregado`,
+        `Agregado ($${rate}/mes), aunque no está disponible para ${geoAge.zipCode ? `ZIP ${geoAge.zipCode} (${geoAge.detectedState})` : geoAge.detectedState}.`,
+        'info'
+      );
+    } else {
+      onShowToast(
+        `${spec.title} Agregado`,
+        `Tarifa oficial $${rate}/mes (Edad ${ageBracket} • Ded. ${spec.shortLabel}). Especificado qué aplica después del deducible.`,
+        'success'
+      );
+    }
   };
 
   const addSanitasCarePlan = () => {
@@ -1397,6 +1454,46 @@ export const SmartQuoterView: React.FC<SmartQuoterViewProps> = ({
     );
   };
 
+  // Actualizar MaxGuard Plus EPO/RBP ($300/$600/$900/$1,500/$2,000/$2,500, edad y grupo familiar)
+  const updateMaxGuardConfig = (
+    id: string,
+    updates: Partial<{ level: MaxGuardLevel; ageBracket: MedMaxAgeBracket; familyTier: EnrollFamilyTier }>
+  ) => {
+    setPlans(prev =>
+      prev.map(p => {
+        if (p.id !== id) return p;
+        const nextLevel = updates.level || p.maxGuardLevel || 'mg1500';
+        const nextAge = updates.ageBracket || p.medmaxAgeBracket || detectMedMaxAgeBracket(clientAges);
+        const nextFam = updates.familyTier || p.medmaxFamilyTier || detectEnrollFamilyTier(clientMembers, clientAges);
+        const spec = MAXGUARD_SPECS[nextLevel];
+        return {
+          ...p,
+          planCategory: 'maxguard',
+          maxGuardLevel: nextLevel,
+          medmaxAgeBracket: nextAge,
+          medmaxFamilyTier: nextFam,
+          company: 'MaxGuard Plus (First Health EPO/RBP)',
+          planName: spec.title,
+          tier: `${spec.tierLabel} • Edad ${nextAge} años`,
+          subtitleTag: `FIRST HEALTH EPO/RBP • MAXGUARD PLUS ${spec.shortLabel} • COPAGOS DESPUÉS DEL DEDUCIBLE`,
+          premium: spec.rates[nextAge][nextFam].toFixed(2),
+          deductible: spec.deductibleLabel,
+          moop: spec.moopLabel,
+          primaryCare: spec.pcpLabel,
+          specialist: spec.specialistLabel,
+          genericRx: spec.rxLabel,
+          urgencies: spec.urgenciesLabel,
+          deductibleWarning: MAXGUARD_DEFAULT_WARNING,
+          highlights: spec.bullets,
+          extraBenefit:
+            'Preventivo $0 y MyLiveDoc $0 inmediatos. PCP $40, Esp./UC $75, Lab/Rayos X $50, CT/MRI $400 y Cirugía amb. $250 aplican DESPUÉS del deducible.',
+          hasSanitasFee: false,
+          hasEnrollmentFee: false
+        };
+      })
+    );
+  };
+
   const updatePlan = (id: string, field: keyof QuotePlan, value: any) => {
     setPlans(prev =>
       prev.map(p => {
@@ -1485,6 +1582,11 @@ export const SmartQuoterView: React.FC<SmartQuoterViewProps> = ({
           } else if (value === 'new_benefits') {
             next = enforceOfficialCatalogOnPlan(
               { ...next, planCategory: 'new_benefits', newBenefitsLevel: next.newBenefitsLevel || 'standard', premium: '' },
+              ctx
+            );
+          } else if (value === 'maxguard') {
+            next = enforceOfficialCatalogOnPlan(
+              { ...next, planCategory: 'maxguard', maxGuardLevel: next.maxGuardLevel || 'mg1500', premium: '' },
               ctx
             );
           } else if (value === 'sanitas') {
@@ -1756,7 +1858,7 @@ Contexto del cliente:
 - Edad(es) de los solicitantes: ${clientAges || 'No especificadas'}
 
 Instrucciones estrictas:
-1. Si identificas un plan del catálogo cerrado (Sanitas Care Plus, Health ProtectorGuard Select 2000/Preferred 4000/Premier 5000, Guard 4000/5000/6000, ManhattanLife Affordable Choice Classic/Classic Plus/Elite/Elite Plus, Presidio Fortress Elite 2.5K/Secure 5K/Value 7.5K/Essential 10K solo TX, MedMax, BMI-PHCS Classic/Choice/Basic/Value/Advantage, AFI 3500 HSA/Copay, ACUSA Bronze 2/Silver 2, Premier Major Medical 2500/5000/7500, Premier Max 1000/2000/3000, New Benefits Basic/Standard/Premium o HospitalWise Basic/Bundle 1/Bundle 2), indica exactamente su categoría en "planCategory", su nivel exacto en "hpgLevel" ("select2000", "preferred4000" o "premier5000") si es HPG, "guardLevel" ("guard4000", "guard5000" o "guard6000") si es Guard Plans, "affordableChoiceLevel" ("classic", "classic_plus", "elite" o "elite_plus") si es Affordable Choice, "presidioLevel" ("elite2500", "secure5000", "value7500" o "essential10000") si es Presidio Fortress, "premierMmLevel" ("mm2500", "mm5000" o "mm7500") si es Premier Major Medical, "premierMaxLevel" ("max1000", "max2000" o "max3000") si es Premier Max, "newBenefitsLevel" ("basic", "standard" o "premium") si es New Benefits, o "hospitalwiseLevel" ("basic", "bundle1" o "bundle2") si es HospitalWise, junto con la prima mensual y el deducible mostrados.
+1. Si identificas un plan del catálogo cerrado (Sanitas Care Plus, Health ProtectorGuard Select 2000/Preferred 4000/Premier 5000, Guard 4000/5000/6000, ManhattanLife Affordable Choice Classic/Classic Plus/Elite/Elite Plus, Presidio Fortress Elite 2.5K/Secure 5K/Value 7.5K/Essential 10K solo TX, MedMax, MaxGuard Plus EPO/RBP $300/$600/$900/$1,500/$2,000/$2,500, BMI-PHCS Classic/Choice/Basic/Value/Advantage, AFI 3500 HSA/Copay, ACUSA Bronze 2/Silver 2, Premier Major Medical 2500/5000/7500, Premier Max 1000/2000/3000, New Benefits Basic/Standard/Premium o HospitalWise Basic/Bundle 1/Bundle 2), indica exactamente su categoría en "planCategory", su nivel exacto en "hpgLevel" ("select2000", "preferred4000" o "premier5000") si es HPG, "guardLevel" ("guard4000", "guard5000" o "guard6000") si es Guard Plans, "affordableChoiceLevel" ("classic", "classic_plus", "elite" o "elite_plus") si es Affordable Choice, "presidioLevel" ("elite2500", "secure5000", "value7500" o "essential10000") si es Presidio Fortress, "premierMmLevel" ("mm2500", "mm5000" o "mm7500") si es Premier Major Medical, "premierMaxLevel" ("max1000", "max2000" o "max3000") si es Premier Max, "newBenefitsLevel" ("basic", "standard" o "premium") si es New Benefits, "maxGuardLevel" ("mg300", "mg600", "mg900", "mg1500", "mg2000" o "mg2500") si es MaxGuard Plus EPO/RBP, o "hospitalwiseLevel" ("basic", "bundle1" o "bundle2") si es HospitalWise, junto con la prima mensual y el deducible mostrados.
 2. Si es un plan ACA (Obamacare), extrae EXACTAMENTE de la captura/PDF: Aseguradora, Nombre exacto del plan, Nivel (Bronce/Plata/Oro), ID del plan ("planIdCode"), Prima con crédito fiscal ("premium"), Ahorro mensual o crédito fiscal ("subsidyAmount"), Deducible anual ("deductible"), Máximo de bolsillo ("moop"), Requisito de referido ("referralRequired"), y desglosa las 4 áreas médicas exactas ("primaryCare", "specialist", "acaLabsImaging", "acaErHospital", "acaRxTiers").
 
 Responde ÚNICAMENTE un array JSON válido con esta estructura:
@@ -1765,7 +1867,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
     "company": "Aseguradora",
     "planName": "Nombre exacto del plan",
     "tier": "Nivel (Bronce / Plata / Oro / etc.)",
-    "planCategory": "Una de: medmax | hpg4000 | guard | affordable_choice | presidio | bmi_phcs | afi | acusa | premier_mm | premier_max | new_benefits | sanitas | hospitalwise | aca | custom",
+    "planCategory": "Una de: medmax | hpg4000 | guard | affordable_choice | presidio | bmi_phcs | afi | acusa | premier_mm | premier_max | new_benefits | maxguard | sanitas | hospitalwise | aca | custom",
     "hpgLevel": "Solo si es HPG: select2000 | preferred4000 | premier5000",
     "guardLevel": "Solo si es Guard Plans: guard4000 | guard5000 | guard6000",
     "affordableChoiceLevel": "Solo si es Affordable Choice: classic | classic_plus | elite | elite_plus",
@@ -1773,6 +1875,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
     "premierMmLevel": "Solo si es Premier Major Medical: mm2500 | mm5000 | mm7500",
     "premierMaxLevel": "Solo si es Premier Max: max1000 | max2000 | max3000",
     "newBenefitsLevel": "Solo si es New Benefits: basic | standard | premium",
+    "maxGuardLevel": "Solo si es MaxGuard Plus EPO/RBP: mg300 | mg600 | mg900 | mg1500 | mg2000 | mg2500",
     "hospitalwiseLevel": "Solo si es HospitalWise: basic | bundle1 | bundle2",
     "planIdCode": "ID del plan ACA si aparece (ej: 21525FL0020035), si no ''",
     "premium": "Prima mensual en dólares (solo número con decimales, ej: '45.20')",
@@ -1818,15 +1921,24 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
       const parsedPlans = JSON.parse(cleanJson);
 
       if (Array.isArray(parsedPlans) && parsedPlans.length > 0) {
-        const validCategories = ['medmax', 'hpg4000', 'guard', 'affordable_choice', 'presidio', 'bmi_phcs', 'afi', 'acusa', 'premier_mm', 'premier_max', 'new_benefits', 'sanitas', 'hospitalwise', 'aca', 'custom'];
+        const validCategories = ['medmax', 'hpg4000', 'guard', 'affordable_choice', 'presidio', 'bmi_phcs', 'afi', 'acusa', 'premier_mm', 'premier_max', 'new_benefits', 'maxguard', 'sanitas', 'hospitalwise', 'aca', 'custom'];
         const mapped: QuotePlan[] = parsedPlans.map((p, idx) => {
-          const combinedName = `${p.company || ''} ${p.planName || ''} ${p.tier || ''}`.toLowerCase();
+          const combinedName = `${p.company || ''} ${p.planName || ''} ${p.tier || ''} ${p.deductible || ''}`.toLowerCase();
+          const isExplicitMaxGuard =
+            combinedName.includes('maxguard') ||
+            combinedName.includes('max guard') ||
+            combinedName.includes('epo/rbp') ||
+            combinedName.includes('detego') ||
+            combinedName.includes('population science');
           const isExplicitGuard =
+            !isExplicitMaxGuard &&
             !combinedName.includes('protectorguard') &&
             (/\bguard\s*(4000|5000|6000|plans?)\b/.test(combinedName) || combinedName.includes('hpg3-cstm'));
           const detectedCategory: QuotePlanCategory =
             p.planCategory && validCategories.includes(p.planCategory)
               ? p.planCategory
+              : isExplicitMaxGuard
+                ? 'maxguard'
               : combinedName.includes('medmax')
                 ? 'medmax'
                 : combinedName.includes('bmi') && combinedName.includes('phcs')
@@ -1906,6 +2018,13 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                 : detectNewBenefitsLevelFromText(combinedName)
               : undefined;
 
+          const maxGuardLevelDetected: MaxGuardLevel | undefined =
+            detectedCategory === 'maxguard'
+              ? p.maxGuardLevel && ['mg300', 'mg600', 'mg900', 'mg1500', 'mg2000', 'mg2500'].includes(p.maxGuardLevel)
+                ? p.maxGuardLevel
+                : detectMaxGuardLevelFromText(combinedName)
+              : undefined;
+
           const hospitalwiseLevelDetected: HospitalWiseLevel | undefined =
             detectedCategory === 'hospitalwise'
               ? p.hospitalwiseLevel && ['basic', 'bundle1', 'bundle2'].includes(p.hospitalwiseLevel)
@@ -1927,6 +2046,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
             premierMmLevel: premierMmLevelDetected,
             premierMaxLevel: premierMaxLevelDetected,
             newBenefitsLevel: newBenefitsLevelDetected,
+            maxGuardLevel: maxGuardLevelDetected,
             hospitalwiseLevel: hospitalwiseLevelDetected,
             bmiLevel: bmiLevelDetected,
             company: p.company || 'Aseguradora',
@@ -2077,6 +2197,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
   // ============================================================
   const buildClientEmailDraft = (mode: EmailMode) => {
     const hasMedMax = plans.some(p => isMedMaxPlan(p));
+    const hasMaxGuard = plans.some(p => isMaxGuardPlan(p));
     const hasSanitas = plans.some(p => getPlanSanitasFee(p) > 0);
     const hasHPGOrHW = plans.some(p => isHpgPlan(p) || isGuardPlan(p) || isHospitalWisePlan(p));
     const hasPresidio = plans.some(p => isPresidioPlan(p));
@@ -2115,6 +2236,12 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
         lines.push('');
         lines.push(
           `⚠️ ACLARACIÓN IMPORTANTE SOBRE MEDMAX: ${MEDMAX_DEFAULT_WARNING}`
+        );
+      }
+      if (hasMaxGuard) {
+        lines.push('');
+        lines.push(
+          `⚠️ ACLARACIÓN IMPORTANTE SOBRE MAXGUARD PLUS (QUÉ APLICA DESPUÉS DEL DEDUCIBLE): ${MAXGUARD_DEFAULT_WARNING}`
         );
       }
     } else {
@@ -2160,6 +2287,11 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
         );
       }
     }
+    if (hasMaxGuard && geoAge.detectedState && !geoAge.maxguardAvailable) {
+      geoNotes.push(
+        `• Nota geográfica MaxGuard Plus: No disponible para ${geoAge.zipCode ? `ZIP ${geoAge.zipCode} (${geoAge.detectedState})` : geoAge.detectedState}.`
+      );
+    }
     if (geoAge.hasSenior65Plus) {
       geoNotes.push(
         `• Nota por edad (65+ años): Validaremos elegibilidad frente a opciones de Medicare o membresías aplicables para integrantes mayores de 65 años.`
@@ -2194,6 +2326,9 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
       }
       lines.push(`• Deducible Anual: ${p.deductible || '$0'}`);
       lines.push(`• Máximo de Bolsillo (Out-of-Pocket Max): ${p.moop || 'Consultar detalle'}`);
+      if (isMaxGuardPlan(p)) {
+        lines.push(`• ⚠️ Regla MaxGuard (DESPUÉS del deducible vs. Sin deducible): ${p.deductibleWarning || MAXGUARD_DEFAULT_WARNING}`);
+      }
       bullets.forEach(b => {
         lines.push(`• ${b}`);
       });
@@ -2266,6 +2401,9 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
       if (isMedMaxPlan(plan)) {
         msg += `• Importante: Copagos aplican tras cumplir el deducible anual (preventivo y telemedicina $0).\n`;
       }
+      if (isMaxGuardPlan(plan)) {
+        msg += `• Importante (DESPUÉS del deducible): PCP $40, Esp./UC $75, Lab/Rayos X $50, CT/MRI $400, Cirugía amb. $250 (Preventivo y MyLiveDoc $0 inmediatos).\n`;
+      }
       msg += `\n`;
     });
 
@@ -2311,6 +2449,9 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
       msg += `• 🛡️ *Deducible:* ${plan.deductible} | *Máximo de Bolsillo:* ${plan.moop}\n`;
       if (isMedMaxPlan(plan)) {
         msg += `• ⚠️ *Nota MedMax:* ${MEDMAX_DEFAULT_WARNING}\n`;
+      }
+      if (isMaxGuardPlan(plan)) {
+        msg += `• ⚠️ *Regla MaxGuard (Qué aplica DESPUÉS del deducible):* ${plan.deductibleWarning || MAXGUARD_DEFAULT_WARNING}\n`;
       }
       bullets.forEach(b => {
         msg += `• ${b}\n`;
@@ -2559,6 +2700,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
               const feeInfo = getPlanEnrollmentFee(plan);
               const firstMonth = regularMonthly + feeInfo.amount;
               const isMedMax = isMedMaxPlan(plan);
+              const isMaxGuard = isMaxGuardPlan(plan);
               const bullets = getExactOfficialBulletsForPlan(plan);
 
               return (
@@ -2585,6 +2727,11 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                         {hasCombinedPackage && plan.includeInCombinedTotal && (
                           <span className="px-2 py-0.5 rounded-md bg-cyan-100 text-[#005b9f] text-[10px] font-black uppercase tracking-wider">
                             Paquete Combinado
+                          </span>
+                        )}
+                        {isMaxGuard && geoAge.detectedState && !geoAge.maxguardAvailable && (
+                          <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-bold">
+                            No disp. en {geoAge.zipCode ? `ZIP ${geoAge.zipCode} (${geoAge.detectedState})` : geoAge.detectedState}
                           </span>
                         )}
                       </div>
@@ -2653,6 +2800,16 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                         ⚠️ Atención – Regla del Deducible MedMax:{' '}
                       </strong>
                       <span>{plan.deductibleWarning || MEDMAX_DEFAULT_WARNING}</span>
+                    </div>
+                  )}
+
+                  {/* Alerta Obligatoria MaxGuard Plus (Qué aplica DESPUÉS del deducible) */}
+                  {isMaxGuard && (
+                    <div className="bg-amber-50 border-l-4 border-amber-600 rounded-r-xl px-3.5 py-2.5 text-[11.5px] text-amber-950 font-semibold leading-snug">
+                      <strong className="uppercase tracking-wide font-black text-amber-900">
+                        ⚠️ Regla del Deducible MaxGuard Plus (Qué aplica DESPUÉS del deducible):{' '}
+                      </strong>
+                      <span>{plan.deductibleWarning || MAXGUARD_DEFAULT_WARNING}</span>
                     </div>
                   )}
 
@@ -3570,6 +3727,58 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                 </div>
               </div>
 
+              {/* 12B. + MaxGuard Plus EPO/RBP (6 Deducibles: $300 - $2,500) */}
+              <div
+                className={`p-2.5 rounded-2xl border flex flex-col justify-between gap-1.5 shadow-xs h-full transition ${
+                  geoAge.detectedState && !geoAge.maxguardAvailable
+                    ? 'border-rose-200/80 bg-rose-50/40 text-slate-800'
+                    : 'border-indigo-300 bg-indigo-50/70 text-indigo-950'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => addMaxGuardPlan('mg1500')}
+                  className="w-full text-left flex items-center justify-between gap-1.5 cursor-pointer hover:opacity-80"
+                >
+                  <span className="font-black text-xs leading-tight">+ MaxGuard Plus (EPO/RBP)</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {geoAge.detectedState ? (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                          geoAge.maxguardAvailable
+                            ? 'bg-emerald-100/80 text-emerald-800'
+                            : 'bg-rose-100/80 text-rose-700'
+                        }`}
+                      >
+                        {geoAge.maxguardAvailable ? `✓ ${geoAge.detectedState}` : `No disp. ${geoAge.detectedState}`}
+                      </span>
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-100/80 text-indigo-800 text-[9px] font-bold">
+                        39 est.
+                      </span>
+                    )}
+                    <Plus className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                  </div>
+                </button>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['mg300', 'mg600', 'mg900', 'mg1500', 'mg2000', 'mg2500'] as MaxGuardLevel[]).map(lvl => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => addMaxGuardPlan(lvl)}
+                      className={`py-1 px-1 rounded-lg bg-white text-[10px] font-black transition cursor-pointer text-center border ${
+                        geoAge.detectedState && !geoAge.maxguardAvailable
+                          ? 'hover:bg-slate-700 hover:text-white border-rose-200/80 text-slate-700'
+                          : 'hover:bg-indigo-700 hover:text-white border-indigo-200'
+                      }`}
+                      title={`Agregar ${MAXGUARD_SPECS[lvl].title} (Ded. ${MAXGUARD_SPECS[lvl].deductibleLabel})`}
+                    >
+                      {MAXGUARD_SPECS[lvl].shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* 13. + Plan ACA (Obamacare) - Barra unificada completa al cierre */}
               <button
                 type="button"
@@ -3658,6 +3867,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                   const isPremierMm = isPremierMmPlan(plan);
                   const isPremierMax = isPremierMaxPlan(plan);
                   const isNewBenefits = isNewBenefitsPlan(plan);
+                  const isMaxGuard = isMaxGuardPlan(plan);
                   const isSanitas = isSanitasPlan(plan) && !isHospitalWisePlan(plan);
                   const isHospitalWise = isHospitalWisePlan(plan);
                   const currentHpgLevel: HpgPlanLevel =
@@ -3704,6 +3914,8 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                     plan.premierMaxLevel || detectPremierMaxLevelFromText(`${plan.planName} ${plan.tier}`);
                   const currentNewBenefitsLevel: NewBenefitsLevel =
                     plan.newBenefitsLevel || detectNewBenefitsLevelFromText(`${plan.planName} ${plan.tier}`);
+                  const currentMaxGuardLevel: MaxGuardLevel =
+                    plan.maxGuardLevel || detectMaxGuardLevelFromText(`${plan.planName} ${plan.deductible} ${plan.tier}`);
 
                   return (
                     <div
@@ -3733,6 +3945,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                           >
                             <option value="custom">Personalizado</option>
                             <option value="medmax">MedMax (ERISA)</option>
+                            <option value="maxguard">MaxGuard Plus EPO/RBP ($300-$2,500)</option>
                             <option value="hpg4000">HPG 2000/4000/5000</option>
                             <option value="guard">Guard Plans (4000/5000/6000)</option>
                             <option value="affordable_choice">Affordable Choice (ManhattanLife)</option>
@@ -4410,6 +4623,159 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                         </div>
                       )}
 
+                      {/* Configurador Exacto MaxGuard Plus EPO/RBP (6 Deducibles + Edad + Grupo Familiar) */}
+                      {isMaxGuard && (
+                        <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-200 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase text-indigo-950">
+                              MaxGuard Plus EPO/RBP (First Health • MOOP $12,000 Ind. / $24,000 Fam. • Vigencia 2027):
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {geoAge.detectedState ? (
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[9.5px] font-bold border ${
+                                    geoAge.maxguardAvailable
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      : 'bg-rose-50/80 text-rose-700 border-rose-200'
+                                  }`}
+                                >
+                                  {geoAge.maxguardAvailable
+                                    ? `✓ Disponible en ${geoAge.detectedState}${geoAge.zipCode ? ` (${geoAge.zipCode})` : ''}`
+                                    : `No disponible en ${geoAge.zipCode ? `ZIP ${geoAge.zipCode} (${geoAge.detectedState})` : geoAge.detectedState}`}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded bg-white/80 text-indigo-900 border border-indigo-200 text-[9.5px] font-bold">
+                                  39 estados disponibles
+                                </span>
+                              )}
+                              <span className="px-2 py-0.5 rounded bg-indigo-900 text-white text-[9.5px] font-black">
+                                Separado por Deducible
+                              </span>
+                            </div>
+                          </div>
+
+                          <div>
+                            <span className="block text-[10px] font-bold text-indigo-900 mb-1">
+                              Selecciona el Deducible Anual Embedded (auto-calcula tarifa):
+                            </span>
+                            <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5">
+                              {(['mg300', 'mg600', 'mg900', 'mg1500', 'mg2000', 'mg2500'] as MaxGuardLevel[]).map(lvl => {
+                                const specOpt = MAXGUARD_SPECS[lvl];
+                                const priceOpt = specOpt.rates[currentMedMaxAge][currentMedMaxFam];
+                                const isActive = currentMaxGuardLevel === lvl;
+                                return (
+                                  <button
+                                    key={lvl}
+                                    type="button"
+                                    onClick={() => updateMaxGuardConfig(plan.id, { level: lvl })}
+                                    className={`py-1.5 px-2 rounded-lg text-[10px] font-black border cursor-pointer transition text-center ${
+                                      isActive
+                                        ? 'bg-indigo-700 text-white border-indigo-800 shadow-xs'
+                                        : 'bg-white text-indigo-950 border-indigo-200 hover:bg-indigo-100'
+                                    }`}
+                                  >
+                                    <span className="block">{specOpt.shortLabel} Ind. / ${(specOpt.deductibleFam).toLocaleString()} Fam.</span>
+                                    <span className={`text-[9px] font-bold ${isActive ? 'text-indigo-100' : 'text-slate-500'}`}>
+                                      ${priceOpt.toFixed(2)}/mes
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-[10px] font-bold text-indigo-900 mr-1">Edad:</span>
+                              {(['18-29', '30-44', '45-54', '55-64'] as MedMaxAgeBracket[]).map(bracket => (
+                                <button
+                                  key={bracket}
+                                  type="button"
+                                  onClick={() => updateMaxGuardConfig(plan.id, { ageBracket: bracket })}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer ${
+                                    currentMedMaxAge === bracket
+                                      ? 'bg-indigo-700 text-white border-indigo-800'
+                                      : 'bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100'
+                                  }`}
+                                >
+                                  {bracket}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {[
+                                { key: 'empleado' as EnrollFamilyTier, label: 'Individual' },
+                                { key: 'pareja' as EnrollFamilyTier, label: 'Emp.+Cóny.' },
+                                { key: 'hijos' as EnrollFamilyTier, label: 'Emp.+Hijo(s)' },
+                                { key: 'familiar' as EnrollFamilyTier, label: 'Familiar' }
+                              ].map(opt => (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => updateMaxGuardConfig(plan.id, { familyTier: opt.key })}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                                    currentMedMaxFam === opt.key
+                                      ? 'bg-slate-900 text-white border-slate-900'
+                                      : 'bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100'
+                                  }`}
+                                >
+                                  {opt.label} (${MAXGUARD_SPECS[currentMaxGuardLevel].rates[currentMedMaxAge][opt.key].toFixed(2)})
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Disponibilidad discreta por Estado / ZIP Code (39 disponibles / 12 no disponibles) */}
+                          <div
+                            className={`rounded-lg border px-2.5 py-2 text-[10px] leading-relaxed space-y-1 ${
+                              geoAge.detectedState && !geoAge.maxguardAvailable
+                                ? 'bg-rose-50/60 border-rose-200/80 text-slate-700'
+                                : 'bg-white/75 border-indigo-100 text-slate-600'
+                            }`}
+                          >
+                            {geoAge.detectedState && !geoAge.maxguardAvailable && (
+                              <p className="text-rose-700 font-semibold">
+                                • Este plan no está disponible para {geoAge.zipCode ? `el ZIP ${geoAge.zipCode} (${geoAge.detectedState})` : geoAge.detectedState}.
+                              </p>
+                            )}
+                            <p>
+                              <span className="font-bold text-emerald-800">Estados disponibles ({MAXGUARD_AVAILABLE_STATES.length}):</span>{' '}
+                              {MAXGUARD_AVAILABLE_STATES.map((st, idx) => (
+                                <React.Fragment key={st}>
+                                  {idx > 0 && ', '}
+                                  <span
+                                    className={
+                                      geoAge.detectedState === st
+                                        ? 'px-1 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold'
+                                        : undefined
+                                    }
+                                  >
+                                    {st}
+                                  </span>
+                                </React.Fragment>
+                              ))}
+                            </p>
+                            <p>
+                              <span className="font-bold text-rose-700">No disponibles ({MAXGUARD_UNAVAILABLE_STATES.length}):</span>{' '}
+                              {MAXGUARD_UNAVAILABLE_STATES.map((st, idx) => (
+                                <React.Fragment key={st}>
+                                  {idx > 0 && ', '}
+                                  <span
+                                    className={
+                                      geoAge.detectedState === st
+                                        ? 'px-1 py-0.5 rounded bg-rose-100 text-rose-800 font-bold'
+                                        : undefined
+                                    }
+                                  >
+                                    {st}
+                                  </span>
+                                </React.Fragment>
+                              ))}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
                           <label className="block text-[10px] font-bold uppercase text-slate-500">Nombre Exacto del Plan</label>
@@ -4729,6 +5095,17 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
                             Alerta Obligatoria MedMax (incluida en PDF y Correo):
                           </strong>
                           {plan.deductibleWarning || MEDMAX_DEFAULT_WARNING}
+                        </div>
+                      )}
+
+                      {/* Alerta Obligatoria MaxGuard Plus (Qué aplica DESPUÉS del deducible) */}
+                      {isMaxGuard && (
+                        <div className="bg-amber-50 p-2.5 rounded-xl border border-amber-300 text-[11px] text-amber-950 font-semibold">
+                          <strong className="uppercase font-black text-amber-900 flex items-center gap-1 mb-0.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                            Alerta Obligatoria MaxGuard Plus — Qué aplica DESPUÉS del deducible (incluida en PDF y Correo):
+                          </strong>
+                          {plan.deductibleWarning || MAXGUARD_DEFAULT_WARNING}
                         </div>
                       )}
 
@@ -5114,7 +5491,7 @@ Responde ÚNICAMENTE un array JSON válido con esta estructura:
             </div>
 
             <p className="text-slate-600 leading-relaxed">
-              Para analizar capturas de cotizaciones y extraer automáticamente planes ACA, HPG, Guard, Affordable Choice, Presidio (TX), MedMax, BMI-PHCS, AFI, ACUSA, Premier Major Medical, Premier Max, New Benefits, Sanitas o HospitalWise, conecta tu API Key de Gemini.
+              Para analizar capturas de cotizaciones y extraer automáticamente planes ACA, HPG, Guard, Affordable Choice, Presidio (TX), MedMax, MaxGuard Plus, BMI-PHCS, AFI, ACUSA, Premier Major Medical, Premier Max, New Benefits, Sanitas o HospitalWise, conecta tu API Key de Gemini.
             </p>
 
             <div className="space-y-1">

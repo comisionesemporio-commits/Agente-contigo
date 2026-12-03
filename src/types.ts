@@ -134,6 +134,7 @@ export type QuotePlanCategory =
   | 'premier_mm'
   | 'premier_max'
   | 'new_benefits'
+  | 'maxguard'
   | 'aca'
   | 'custom';
 
@@ -152,6 +153,7 @@ export type AcusaLevel = 'bronze2' | 'silver2';
 export type PremierMmLevel = 'mm2500' | 'mm5000' | 'mm7500';
 export type PremierMaxLevel = 'max1000' | 'max2000' | 'max3000';
 export type NewBenefitsLevel = 'basic' | 'standard' | 'premium';
+export type MaxGuardLevel = 'mg300' | 'mg600' | 'mg900' | 'mg1500' | 'mg2000' | 'mg2500';
 
 export interface QuotePlan {
   id: string;
@@ -187,6 +189,7 @@ export interface QuotePlan {
   premierMmLevel?: PremierMmLevel;
   premierMaxLevel?: PremierMaxLevel;
   newBenefitsLevel?: NewBenefitsLevel;
+  maxGuardLevel?: MaxGuardLevel;
   subtitleTag?: string;
   enrollmentFee?: string;
   enrollmentFeeLabel?: string;

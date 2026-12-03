@@ -7,6 +7,7 @@ import {
   GuardPlanLevel,
   HospitalWiseLevel,
   HpgPlanLevel,
+  MaxGuardLevel,
   MedMaxAgeBracket,
   MedMaxDeductibleTier,
   MedMaxScope,
@@ -19,6 +20,9 @@ import {
 
 export const MEDMAX_DEFAULT_WARNING =
   'Todos los copagos detallados aplican DESPUÉS de cumplir el deducible anual seleccionado (Individual o Familiar) hasta alcanzar el Máximo Fuera de Bolsillo ($9,200 Ind. / $18,400 Fam.), excepto cuidado preventivo y telemedicina 24/7 RelyMD a $0 inmediato.';
+
+export const MAXGUARD_DEFAULT_WARNING =
+  'DESPUÉS DEL DEDUCIBLE aplican en red: Médico Primario $40, Especialista $75, Urgent Care presencial $75, Consultas Prenatales/Postnatales $75, Laboratorio $50, Rayos X $50, Imágenes (CT/PET/MRI) $400, Cirugía Ambulatoria $250 y Rehabilitación/Habilitación ambulatoria $75 (DME tiene deducible específico de $750/año). Incluso tras cumplir el deducible sigues pagando estos copagos hasta el Máximo de Bolsillo ($12,000 Ind. / $24,000 Fam.). SIN DEDUCIBLE / INMEDIATO: Preventivo $0, Urgent Care Virtual MyLiveDoc $0, Emergencias ER $1,500, Ambulancia terrestre $750, Hospitalización $750/día, Parto facilidad $650/día y Genéricos Limitados $15 (Ventegra).';
 
 export const SANITAS_FEE_AMOUNT = 40;
 export const ENROLL_APP_FEE_AMOUNT = 75;
@@ -1167,6 +1171,173 @@ export const NEW_BENEFITS_SPECS: Record<NewBenefitsLevel, NewBenefitsSpec> = {
 };
 
 // ============================================================
+// 7E. MAXGUARD PLUS EPO/RBP (FIRST HEALTH • 6 DEDUCIBLES 2027)
+// ============================================================
+
+export const MAXGUARD_AVAILABLE_STATES = [
+  'AK', 'AL', 'AR', 'AZ', 'CO', 'DC', 'DE', 'FL', 'GA', 'IA', 'ID', 'IL', 'IN',
+  'KS', 'KY', 'LA', 'MA', 'ME', 'MI', 'MO', 'MT', 'NC', 'ND', 'NE', 'NJ', 'NM',
+  'NV', 'NY', 'OH', 'OK', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VA', 'WV', 'WY'
+];
+
+export const MAXGUARD_UNAVAILABLE_STATES = [
+  'CA', 'CT', 'HI', 'MD', 'MN', 'MS', 'NH', 'OR', 'PA', 'VT', 'WA', 'WI'
+];
+
+export interface MaxGuardSpec {
+  level: MaxGuardLevel;
+  deductibleInd: number;
+  deductibleFam: number;
+  title: string;
+  shortLabel: string;
+  tierLabel: string;
+  deductibleLabel: string;
+  moopLabel: string;
+  pcpLabel: string;
+  specialistLabel: string;
+  rxLabel: string;
+  urgenciesLabel: string;
+  rates: Record<MedMaxAgeBracket, Record<EnrollFamilyTier, number>>;
+  bullets: string[];
+}
+
+const buildMaxGuardBullets = (dedInd: string, dedFam: string): string[] => [
+  `1. DESPUÉS DEL DEDUCIBLE ANUAL (${dedInd} Ind. / ${dedFam} Fam. Embedded — Red First Health): Médico Primario $40 copago | Especialista $75 copago | Urgent Care presencial $75 copago | Consultas de embarazo (prenatal/postnatal) $75 copago | Laboratorio $50 copago | Rayos X $50 copago | Imágenes avanzadas (CT, PET, MRI) $400 copago (preaut.) | Cirugía ambulatoria $250 copago (preaut.) | Rehabilitación ambulatoria y Habilitación $75 copago. Equipo Médico Duradero (DME): deducible específico de $750/año. (Nota oficial: tras cumplir el deducible continúas pagando los copagos hasta el Máximo de Bolsillo).`,
+  '2. SIN DEDUCIBLE / INMEDIATO ($0 y Copagos Directos): Cuidado Preventivo e Inmunizaciones en red $0 | Urgent Care Virtual ilimitado a $0 (exclusivo plataforma MyLiveDoc; no aplica telemedicina del médico propio) | Sala de Emergencias (ER) $1,500 copago (cubierto al nivel In-Network) | Ambulancia terrestre $750 copago (solo terrestre).',
+  '3. Hospitalización, Maternidad y Farmacia (Sin Deducible): Hospitalización (Inpatient) y Rehab internado $750 copago/día (preaut. requerida) | Parto/Maternidad: profesional $0 adicional y facilidad $650 copago/día (OON puede generar balance billing) | Farmacia Ventegra (Mini-Mec, 30 días): Genéricos Limitados $15 copago (Marca Pref./No-Pref./Especialidad no cubiertos en retail; Home Delivery incluye membresía ScriptCo + $6 aporte del plan por genérico, y asistencia PAP/SPIP con ScriptAide).',
+  '4. Red EPO First Health, Cobertura Estatal y Exclusiones: Plan EPO/RBP auto-fondeado ERISA (Population Science Management / Detego Health & Covered365), vigencia 01/01/2027 - 12/31/2027. Máximo de Bolsillo Embedded: $12,000 Ind. / $24,000 Fam. Sin cobertura Fuera de Red (salvo emergencias; OON hospital/cirugía/parto con riesgo de balance billing). Preautorización obligatoria. NO cubre: Salud Mental, Home Health Care, Hospice, Skilled Nursing ni óptica/dental pediátrico. Estados no disponibles: CA, CT, HI, MD, MN, MS, NH, OR, PA, VT, WA, WI.'
+];
+
+export const MAXGUARD_SPECS: Record<MaxGuardLevel, MaxGuardSpec> = {
+  mg300: {
+    level: 'mg300',
+    deductibleInd: 300,
+    deductibleFam: 600,
+    title: 'MaxGuard Plus EPO/RBP $300',
+    shortLabel: '$300',
+    tierLabel: 'First Health EPO/RBP • Deducible $300 Ind. / $600 Fam. (Embedded)',
+    deductibleLabel: '$300 Ind. / $600 Fam. (Embedded)',
+    moopLabel: '$12,000 Ind. / $24,000 Fam. (Embedded)',
+    pcpLabel: '$40 (DESPUÉS del deducible) • MyLiveDoc $0',
+    specialistLabel: '$75 (DESPUÉS del deducible)',
+    rxLabel: 'Genéricos Limitados $15 (Ventegra) • ScriptCo $6 aporte',
+    urgenciesLabel: 'UC $75 (DESPUÉS del deducible) • ER $1,500 directo',
+    rates: {
+      '18-29': { empleado: 361, pareja: 677, hijos: 655, familiar: 928 },
+      '30-44': { empleado: 416, pareja: 742, hijos: 710, familiar: 993 },
+      '45-54': { empleado: 448, pareja: 764, hijos: 742, familiar: 1015 },
+      '55-64': { empleado: 492, pareja: 775, hijos: 753, familiar: 1036 }
+    },
+    bullets: buildMaxGuardBullets('$300', '$600')
+  },
+  mg600: {
+    level: 'mg600',
+    deductibleInd: 600,
+    deductibleFam: 1200,
+    title: 'MaxGuard Plus EPO/RBP $600',
+    shortLabel: '$600',
+    tierLabel: 'First Health EPO/RBP • Deducible $600 Ind. / $1,200 Fam. (Embedded)',
+    deductibleLabel: '$600 Ind. / $1,200 Fam. (Embedded)',
+    moopLabel: '$12,000 Ind. / $24,000 Fam. (Embedded)',
+    pcpLabel: '$40 (DESPUÉS del deducible) • MyLiveDoc $0',
+    specialistLabel: '$75 (DESPUÉS del deducible)',
+    rxLabel: 'Genéricos Limitados $15 (Ventegra) • ScriptCo $6 aporte',
+    urgenciesLabel: 'UC $75 (DESPUÉS del deducible) • ER $1,500 directo',
+    rates: {
+      '18-29': { empleado: 339, pareja: 655, hijos: 634, familiar: 884 },
+      '30-44': { empleado: 383, pareja: 699, hijos: 677, familiar: 960 },
+      '45-54': { empleado: 416, pareja: 742, hijos: 710, familiar: 982 },
+      '55-64': { empleado: 470, pareja: 753, hijos: 721, familiar: 1015 }
+    },
+    bullets: buildMaxGuardBullets('$600', '$1,200')
+  },
+  mg900: {
+    level: 'mg900',
+    deductibleInd: 900,
+    deductibleFam: 1800,
+    title: 'MaxGuard Plus EPO/RBP $900',
+    shortLabel: '$900',
+    tierLabel: 'First Health EPO/RBP • Deducible $900 Ind. / $1,800 Fam. (Embedded)',
+    deductibleLabel: '$900 Ind. / $1,800 Fam. (Embedded)',
+    moopLabel: '$12,000 Ind. / $24,000 Fam. (Embedded)',
+    pcpLabel: '$40 (DESPUÉS del deducible) • MyLiveDoc $0',
+    specialistLabel: '$75 (DESPUÉS del deducible)',
+    rxLabel: 'Genéricos Limitados $15 (Ventegra) • ScriptCo $6 aporte',
+    urgenciesLabel: 'UC $75 (DESPUÉS del deducible) • ER $1,500 directo',
+    rates: {
+      '18-29': { empleado: 318, pareja: 634, hijos: 612, familiar: 873 },
+      '30-44': { empleado: 361, pareja: 677, hijos: 644, familiar: 917 },
+      '45-54': { empleado: 394, pareja: 721, hijos: 688, familiar: 971 },
+      '55-64': { empleado: 448, pareja: 732, hijos: 699, familiar: 993 }
+    },
+    bullets: buildMaxGuardBullets('$900', '$1,800')
+  },
+  mg1500: {
+    level: 'mg1500',
+    deductibleInd: 1500,
+    deductibleFam: 3000,
+    title: 'MaxGuard Plus EPO/RBP $1,500',
+    shortLabel: '$1,500',
+    tierLabel: 'First Health EPO/RBP • Deducible $1,500 Ind. / $3,000 Fam. (Embedded)',
+    deductibleLabel: '$1,500 Ind. / $3,000 Fam. (Embedded)',
+    moopLabel: '$12,000 Ind. / $24,000 Fam. (Embedded)',
+    pcpLabel: '$40 (DESPUÉS del deducible) • MyLiveDoc $0',
+    specialistLabel: '$75 (DESPUÉS del deducible)',
+    rxLabel: 'Genéricos Limitados $15 (Ventegra) • ScriptCo $6 aporte',
+    urgenciesLabel: 'UC $75 (DESPUÉS del deducible) • ER $1,500 directo',
+    rates: {
+      '18-29': { empleado: 296, pareja: 612, hijos: 590, familiar: 862 },
+      '30-44': { empleado: 339, pareja: 655, hijos: 623, familiar: 884 },
+      '45-54': { empleado: 372, pareja: 699, hijos: 677, familiar: 949 },
+      '55-64': { empleado: 427, pareja: 710, hijos: 688, familiar: 971 }
+    },
+    bullets: buildMaxGuardBullets('$1,500', '$3,000')
+  },
+  mg2000: {
+    level: 'mg2000',
+    deductibleInd: 2000,
+    deductibleFam: 4000,
+    title: 'MaxGuard Plus EPO/RBP $2,000',
+    shortLabel: '$2,000',
+    tierLabel: 'First Health EPO/RBP • Deducible $2,000 Ind. / $4,000 Fam. (Embedded)',
+    deductibleLabel: '$2,000 Ind. / $4,000 Fam. (Embedded)',
+    moopLabel: '$12,000 Ind. / $24,000 Fam. (Embedded)',
+    pcpLabel: '$40 (DESPUÉS del deducible) • MyLiveDoc $0',
+    specialistLabel: '$75 (DESPUÉS del deducible)',
+    rxLabel: 'Genéricos Limitados $15 (Ventegra) • ScriptCo $6 aporte',
+    urgenciesLabel: 'UC $75 (DESPUÉS del deducible) • ER $1,500 directo',
+    rates: {
+      '18-29': { empleado: 274, pareja: 590, hijos: 568, familiar: 851 },
+      '30-44': { empleado: 307, pareja: 634, hijos: 601, familiar: 873 },
+      '45-54': { empleado: 350, pareja: 688, hijos: 655, familiar: 928 },
+      '55-64': { empleado: 405, pareja: 699, hijos: 666, familiar: 949 }
+    },
+    bullets: buildMaxGuardBullets('$2,000', '$4,000')
+  },
+  mg2500: {
+    level: 'mg2500',
+    deductibleInd: 2500,
+    deductibleFam: 5000,
+    title: 'MaxGuard Plus EPO/RBP $2,500',
+    shortLabel: '$2,500',
+    tierLabel: 'First Health EPO/RBP • Deducible $2,500 Ind. / $5,000 Fam. (Embedded)',
+    deductibleLabel: '$2,500 Ind. / $5,000 Fam. (Embedded)',
+    moopLabel: '$12,000 Ind. / $24,000 Fam. (Embedded)',
+    pcpLabel: '$40 (DESPUÉS del deducible) • MyLiveDoc $0',
+    specialistLabel: '$75 (DESPUÉS del deducible)',
+    rxLabel: 'Genéricos Limitados $15 (Ventegra) • ScriptCo $6 aporte',
+    urgenciesLabel: 'UC $75 (DESPUÉS del deducible) • ER $1,500 directo',
+    rates: {
+      '18-29': { empleado: 263, pareja: 568, hijos: 546, familiar: 840 },
+      '30-44': { empleado: 274, pareja: 601, hijos: 579, familiar: 862 },
+      '45-54': { empleado: 318, pareja: 677, hijos: 634, familiar: 906 },
+      '55-64': { empleado: 383, pareja: 688, hijos: 644, familiar: 938 }
+    },
+    bullets: buildMaxGuardBullets('$2,500', '$5,000')
+  }
+};
+
+// ============================================================
 // 8. SANITAS CARE PLUS & HOSPITALWISE BUNDLE 1
 // ============================================================
 
@@ -1317,7 +1488,7 @@ export const isMedMaxPlan = (plan: QuotePlan): boolean => {
 export const isGuardPlan = (plan: QuotePlan): boolean => {
   if (plan.planCategory === 'guard') return true;
   const text = `${plan.company} ${plan.planName} ${plan.tier}`.toLowerCase();
-  if (text.includes('protectorguard')) return false;
+  if (text.includes('protectorguard') || text.includes('maxguard') || text.includes('max guard')) return false;
   return /\bguard\s*(4000|5000|6000|plans?)\b/.test(text) || text.includes('hpg3-cstm');
 };
 
@@ -1414,6 +1585,29 @@ export const isNewBenefitsPlan = (plan: QuotePlan): boolean => {
   return text.includes('new benefits') || text.includes('newbenefits');
 };
 
+export const detectMaxGuardLevelFromText = (text: string): MaxGuardLevel => {
+  const lower = String(text || '').toLowerCase();
+  if (/\b2,?500\b/.test(lower) || /\b5,?000\b/.test(lower)) return 'mg2500';
+  if (/\b2,?000\b/.test(lower) || /\b4,?000\b/.test(lower)) return 'mg2000';
+  if (/\b1,?500\b/.test(lower) || /\b3,?000\b/.test(lower)) return 'mg1500';
+  if (/\b900\b/.test(lower) || /\b1,?800\b/.test(lower)) return 'mg900';
+  if (/\b600\b/.test(lower) || /\b1,?200\b/.test(lower)) return 'mg600';
+  if (/\b300\b/.test(lower)) return 'mg300';
+  return 'mg1500';
+};
+
+export const isMaxGuardPlan = (plan: QuotePlan): boolean => {
+  if (plan.planCategory === 'maxguard') return true;
+  const text = `${plan.company} ${plan.planName} ${plan.tier}`.toLowerCase();
+  return (
+    text.includes('maxguard') ||
+    text.includes('max guard') ||
+    text.includes('epo/rbp') ||
+    text.includes('detego') ||
+    text.includes('population science')
+  );
+};
+
 export const isHospitalWisePlan = (plan: QuotePlan): boolean => {
   if (plan.planCategory === 'hospitalwise') return true;
   const text = `${plan.company} ${plan.planName}`.toLowerCase();
@@ -1504,6 +1698,11 @@ export const getExactOfficialBulletsForPlan = (plan: QuotePlan): string[] => {
   if (isNewBenefitsPlan(plan)) {
     const level = plan.newBenefitsLevel || detectNewBenefitsLevelFromText(`${plan.planName} ${plan.tier}`);
     return NEW_BENEFITS_SPECS[level].bullets;
+  }
+  if (isMaxGuardPlan(plan)) {
+    const level =
+      plan.maxGuardLevel || detectMaxGuardLevelFromText(`${plan.planName} ${plan.deductible} ${plan.tier}`);
+    return MAXGUARD_SPECS[level].bullets;
   }
   if (isHospitalWisePlan(plan)) {
     const level =
@@ -1853,6 +2052,37 @@ export const enforceOfficialCatalogOnPlan = (
     };
   }
 
+  if (isMaxGuardPlan(plan)) {
+    const level =
+      plan.maxGuardLevel || detectMaxGuardLevelFromText(`${plan.planName} ${plan.deductible} ${plan.tier}`);
+    const ageBracket = plan.medmaxAgeBracket || detectMedMaxAgeBracket(context?.ages || '');
+    const spec = MAXGUARD_SPECS[level];
+    return {
+      ...plan,
+      planCategory: 'maxguard',
+      maxGuardLevel: level,
+      medmaxAgeBracket: ageBracket,
+      medmaxFamilyTier: famTier,
+      company: 'MaxGuard Plus (First Health EPO/RBP)',
+      planName: spec.title,
+      tier: `${spec.tierLabel} • Edad ${ageBracket} años`,
+      subtitleTag: `FIRST HEALTH EPO/RBP • MAXGUARD PLUS ${spec.shortLabel} • COPAGOS DESPUÉS DEL DEDUCIBLE`,
+      premium: parseMoney(plan.premium) > 0 ? plan.premium : spec.rates[ageBracket][famTier].toFixed(2),
+      deductible: spec.deductibleLabel,
+      moop: spec.moopLabel,
+      primaryCare: spec.pcpLabel,
+      specialist: spec.specialistLabel,
+      genericRx: spec.rxLabel,
+      urgencies: spec.urgenciesLabel,
+      deductibleWarning: MAXGUARD_DEFAULT_WARNING,
+      highlights: spec.bullets,
+      extraBenefit:
+        'Preventivo $0 y MyLiveDoc $0 inmediatos. PCP $40, Esp./UC $75, Lab/Rayos X $50, CT/MRI $400 y Cirugía amb. $250 aplican DESPUÉS del deducible.',
+      hasSanitasFee: false,
+      hasEnrollmentFee: false
+    };
+  }
+
   if (isHospitalWisePlan(plan)) {
     const level =
       plan.hospitalwiseLevel || detectHospitalWiseLevelFromText(`${plan.planName} ${plan.tier}`);
@@ -1915,6 +2145,8 @@ export interface GeoAgeAnalysis {
   hpgNote: string;
   presidioAvailable: boolean;
   presidioNote: string;
+  maxguardAvailable: boolean;
+  maxguardNote: string;
   ages: number[];
   hasSenior65Plus: boolean;
   ageNote: string;
@@ -1927,20 +2159,62 @@ export const detectStateAndZip = (
   const upper = loc.toUpperCase();
   const zipMatch = loc.match(/\b(\d{5})\b/);
   const zipCode = zipMatch ? zipMatch[1] : '';
-  const zipNum = zipCode ? parseInt(zipCode, 10) : 0;
+  const zipNum = zipCode ? parseInt(zipCode, 10) : -1;
 
   let stateCode = '';
-  if (zipNum >= 32000 && zipNum <= 34999) stateCode = 'FL';
-  else if ((zipNum >= 75000 && zipNum <= 79999) || (zipNum >= 73301 && zipNum <= 73344)) stateCode = 'TX';
-  else if (zipNum >= 85000 && zipNum <= 86599) stateCode = 'AZ';
-  else if (zipNum >= 7000 && zipNum <= 8999) stateCode = 'NJ';
-  else if (zipNum >= 6000 && zipNum <= 6999) stateCode = 'CT';
-  else if (zipNum >= 37000 && zipNum <= 38599) stateCode = 'TN';
-  else if (zipNum >= 30000 && zipNum <= 31999) stateCode = 'GA';
-  else if (zipNum >= 27000 && zipNum <= 28999) stateCode = 'NC';
-  else if (zipNum >= 29000 && zipNum <= 29999) stateCode = 'SC';
-  else if (zipNum >= 10000 && zipNum <= 14999) stateCode = 'NY';
-  else if (zipNum >= 90000 && zipNum <= 96199) stateCode = 'CA';
+  if (zipNum >= 0) {
+    if (zipNum === 501 || zipNum === 544 || zipNum === 6390 || (zipNum >= 10000 && zipNum <= 14999)) stateCode = 'NY';
+    else if (zipNum === 5501 || zipNum === 5544 || (zipNum >= 1000 && zipNum <= 2799)) stateCode = 'MA';
+    else if (zipNum >= 2800 && zipNum <= 2999) stateCode = 'RI';
+    else if (zipNum >= 3000 && zipNum <= 3899) stateCode = 'NH';
+    else if (zipNum >= 3900 && zipNum <= 4999) stateCode = 'ME';
+    else if (zipNum >= 5000 && zipNum <= 5999) stateCode = 'VT';
+    else if (zipNum >= 6000 && zipNum <= 6999) stateCode = 'CT';
+    else if (zipNum >= 7000 && zipNum <= 8999) stateCode = 'NJ';
+    else if (zipNum >= 15000 && zipNum <= 19699) stateCode = 'PA';
+    else if (zipNum >= 19700 && zipNum <= 19999) stateCode = 'DE';
+    else if ((zipNum >= 20000 && zipNum <= 20099) || (zipNum >= 20200 && zipNum <= 20599) || (zipNum >= 56900 && zipNum <= 56999)) stateCode = 'DC';
+    else if ((zipNum >= 20100 && zipNum <= 20199) || (zipNum >= 22000 && zipNum <= 24699)) stateCode = 'VA';
+    else if (zipNum >= 20600 && zipNum <= 21999) stateCode = 'MD';
+    else if (zipNum >= 24700 && zipNum <= 26899) stateCode = 'WV';
+    else if (zipNum >= 27000 && zipNum <= 28999) stateCode = 'NC';
+    else if (zipNum >= 29000 && zipNum <= 29999) stateCode = 'SC';
+    else if ((zipNum >= 30000 && zipNum <= 31999) || (zipNum >= 39800 && zipNum <= 39999)) stateCode = 'GA';
+    else if (zipNum >= 32000 && zipNum <= 34999) stateCode = 'FL';
+    else if (zipNum >= 35000 && zipNum <= 36999) stateCode = 'AL';
+    else if (zipNum >= 37000 && zipNum <= 38599) stateCode = 'TN';
+    else if (zipNum >= 38600 && zipNum <= 39799) stateCode = 'MS';
+    else if (zipNum >= 40000 && zipNum <= 42799) stateCode = 'KY';
+    else if (zipNum >= 43000 && zipNum <= 45999) stateCode = 'OH';
+    else if (zipNum >= 46000 && zipNum <= 47999) stateCode = 'IN';
+    else if (zipNum >= 48000 && zipNum <= 49999) stateCode = 'MI';
+    else if (zipNum >= 50000 && zipNum <= 52899) stateCode = 'IA';
+    else if (zipNum >= 53000 && zipNum <= 54999) stateCode = 'WI';
+    else if (zipNum >= 55000 && zipNum <= 56799) stateCode = 'MN';
+    else if (zipNum >= 57000 && zipNum <= 57799) stateCode = 'SD';
+    else if (zipNum >= 58000 && zipNum <= 58899) stateCode = 'ND';
+    else if (zipNum >= 59000 && zipNum <= 59999) stateCode = 'MT';
+    else if (zipNum >= 60000 && zipNum <= 62999) stateCode = 'IL';
+    else if (zipNum >= 63000 && zipNum <= 65899) stateCode = 'MO';
+    else if (zipNum >= 66000 && zipNum <= 67999) stateCode = 'KS';
+    else if (zipNum >= 68000 && zipNum <= 69399) stateCode = 'NE';
+    else if (zipNum >= 70000 && zipNum <= 71499) stateCode = 'LA';
+    else if (zipNum >= 71600 && zipNum <= 72999) stateCode = 'AR';
+    else if ((zipNum >= 73000 && zipNum <= 73199) || (zipNum >= 73400 && zipNum <= 74999)) stateCode = 'OK';
+    else if ((zipNum >= 73300 && zipNum <= 73399) || (zipNum >= 75000 && zipNum <= 79999) || (zipNum >= 88500 && zipNum <= 88599)) stateCode = 'TX';
+    else if (zipNum >= 80000 && zipNum <= 81699) stateCode = 'CO';
+    else if (zipNum >= 82000 && zipNum <= 83199) stateCode = 'WY';
+    else if (zipNum >= 83200 && zipNum <= 83899) stateCode = 'ID';
+    else if (zipNum >= 84000 && zipNum <= 84799) stateCode = 'UT';
+    else if (zipNum >= 85000 && zipNum <= 86599) stateCode = 'AZ';
+    else if (zipNum >= 87000 && zipNum <= 88499) stateCode = 'NM';
+    else if (zipNum >= 88900 && zipNum <= 89899) stateCode = 'NV';
+    else if (zipNum >= 90000 && zipNum <= 96199) stateCode = 'CA';
+    else if (zipNum >= 96700 && zipNum <= 96899) stateCode = 'HI';
+    else if (zipNum >= 97000 && zipNum <= 97999) stateCode = 'OR';
+    else if (zipNum >= 98000 && zipNum <= 99499) stateCode = 'WA';
+    else if (zipNum >= 99500 && zipNum <= 99999) stateCode = 'AK';
+  }
 
   if (!stateCode) {
     const twoLetterMatch = upper.match(
@@ -1961,6 +2235,15 @@ export const detectStateAndZip = (
     else if (upper.includes('CALIFORNIA')) stateCode = 'CA';
     else if (upper.includes('PENNSYLVANIA')) stateCode = 'PA';
     else if (upper.includes('ILLINOIS')) stateCode = 'IL';
+    else if (upper.includes('MARYLAND')) stateCode = 'MD';
+    else if (upper.includes('MINNESOTA')) stateCode = 'MN';
+    else if (upper.includes('MISSISSIPPI')) stateCode = 'MS';
+    else if (upper.includes('WISCONSIN')) stateCode = 'WI';
+    else if (upper.includes('WASHINGTON')) stateCode = 'WA';
+    else if (upper.includes('OREGON')) stateCode = 'OR';
+    else if (upper.includes('NEW HAMPSHIRE')) stateCode = 'NH';
+    else if (upper.includes('VERMONT')) stateCode = 'VT';
+    else if (upper.includes('HAWAII')) stateCode = 'HI';
     else if (upper.includes('VIRGINIA') && !upper.includes('WEST VIRGINIA')) stateCode = 'VA';
     else if (upper.includes('WEST VIRGINIA')) stateCode = 'WV';
   }
@@ -2043,23 +2326,30 @@ export const evaluateGeoAndAgeEligibility = (
       ? 'Estado TX validado: Presidio Fortress Plan disponible con emisión formal bajo el TDI de Texas.'
       : `⚠️ Presidio Fortress Plan NO está disponible en ${stateCode}: habilitado SOLO en Texas (TX).`;
 
+  const maxguardAvailable = !stateCode || MAXGUARD_AVAILABLE_STATES.includes(stateCode);
+  const maxguardNote = !stateCode
+    ? 'MaxGuard Plus (2027) opera en 39 estados/jurisdicciones (no disponible en CA, CT, HI, MD, MN, MS, NH, OR, PA, VT, WA, WI).'
+    : maxguardAvailable
+      ? `Disponible en ${stateCode}${zipCode ? ` (ZIP ${zipCode})` : ''}.`
+      : `No disponible en ${zipCode ? `ZIP ${zipCode} (${stateCode})` : stateCode}.`;
+
   const hpgNote = hpgRestrictedState
-    ? `Variación estatal (${stateCode}): Verificar reglas locales de HPG.${hwDetail}${guardDetail}${!presidioAvailable ? ` Presidio Fortress: SOLO disponible en TX.` : ''}${NEW_BENEFITS_EXCLUDED_STATES.includes(stateCode) ? ` New Benefits NO disponible en ${stateCode}.` : ''}`
+    ? `Variación estatal (${stateCode}): Verificar reglas locales de HPG.${hwDetail}${guardDetail}${!maxguardAvailable ? ` MaxGuard Plus no disponible en ${stateCode}.` : ''}${!presidioAvailable ? ` Presidio Fortress: SOLO disponible en TX.` : ''}${NEW_BENEFITS_EXCLUDED_STATES.includes(stateCode) ? ` New Benefits NO disponible en ${stateCode}.` : ''}`
     : stateCode
-      ? `Estado ${stateCode}: HPG, Guard${guardAvailable ? ' (disponible)' : ' (no disponible)'}, HospitalWise${hwAvailable ? ' (disponible)' : ' (no disponible)'}, Affordable Choice, Presidio${presidioAvailable ? ' (disponible TX)' : ' (SOLO en TX)'}, MedMax, Premier Major Medical, Premier Max, BMI-PHCS, AFI, ACUSA y New Benefits${NEW_BENEFITS_EXCLUDED_STATES.includes(stateCode) ? ' (no disponible en IA/NY/VT/WA)' : ''}.${hwDetail}${guardDetail}`
+      ? `Estado ${stateCode}: HPG, Guard${guardAvailable ? ' (disponible)' : ' (no disponible)'}, HospitalWise${hwAvailable ? ' (disponible)' : ' (no disponible)'}, Affordable Choice, Presidio${presidioAvailable ? ' (disponible TX)' : ' (SOLO en TX)'}, MedMax, MaxGuard Plus${maxguardAvailable ? ' (disponible)' : ' (no disponible)'}, Premier Major Medical, Premier Max, BMI-PHCS, AFI, ACUSA y New Benefits${NEW_BENEFITS_EXCLUDED_STATES.includes(stateCode) ? ' (no disponible en IA/NY/VT/WA)' : ''}.${hwDetail}${guardDetail}`
       : 'Ingresa un Estado o ZIP Code de 5 dígitos para validar disponibilidad regional.';
 
   let ageNote = '';
   if (hasSenior65Plus) {
     ageNote =
-      'Edad 65+ detectada: HPG, MedMax (18-64), Premier Major Medical (18-64), Premier Max (18-64) y planes ACA aplican normalmente hasta los 64 años (evaluar Medicare para 65+).';
+      'Edad 65+ detectada: HPG, MedMax (18-64), MaxGuard Plus (18-64), Premier Major Medical (18-64), Premier Max (18-64) y planes ACA aplican normalmente hasta los 64 años (evaluar Medicare para 65+).';
   } else if (ages.length > 0) {
     const adults = ages.filter(a => a >= 18).length;
     const kids = ages.filter(a => a < 18).length;
     const medmaxRange = detectMedMaxAgeBracket(agesStr);
-    ageNote = `Edades validadas (${ages.join(', ')} años): ${adults} adulto(s) y ${kids} menor(es) • Rango MedMax / Premier: ${medmaxRange}.`;
+    ageNote = `Edades validadas (${ages.join(', ')} años): ${adults} adulto(s) y ${kids} menor(es) • Rango MedMax / MaxGuard / Premier: ${medmaxRange}.`;
   } else {
-    ageNote = 'Agrega las edades de los solicitantes para calcular tarifas por edad en MedMax, Premier Major Medical, Premier Max y Affordable Choice.';
+    ageNote = 'Agrega las edades de los solicitantes para calcular tarifas por edad en MedMax, MaxGuard Plus, Premier Major Medical, Premier Max y Affordable Choice.';
   }
 
   return {
@@ -2072,6 +2362,8 @@ export const evaluateGeoAndAgeEligibility = (
     hpgNote,
     presidioAvailable,
     presidioNote,
+    maxguardAvailable,
+    maxguardNote,
     ages,
     hasSenior65Plus,
     ageNote
