@@ -3,7 +3,7 @@ import { ClientPolicy, HealthQuestions, DependentItem } from '../types';
 import {
   Send, Copy, CheckCircle2, MessageSquare, Plus,
   FileCheck, Shield, HeartPulse, User, Phone, MapPin, Building,
-  Trash2, Check, AlertTriangle, Users, Tag, CreditCard, X
+  Trash2, Check, AlertTriangle, Users, Tag, CreditCard, X, Edit2, Eye
 } from 'lucide-react';
 import {
   MONTHS_LIST, formatToUSDate, formatToISODate, calculateAgeFromDBO,
@@ -11,13 +11,15 @@ import {
   calculateActiveMembers, formatShortName, MIGRATORY_STATUS_OPTIONS,
   SUPPLEMENTAL_COMPANIES_RECOMMENDED, getCurrentFormattedDateAndYear
 } from '../services/storage';
+import { SellerEditPolicyModal } from './Modals/SellerEditPolicyModal';
 
 interface SalesPortalViewProps {
   currentSeller: string;
   selectedYear: string;
   clients: ClientPolicy[];
   customCarriers: string[];
-  onSaveNewPolicy: (policy: Omit<ClientPolicy, 'id'>) => void;
+  onSaveNewPolicy: (policy: Omit<ClientPolicy, 'id'> | ClientPolicy) => void;
+  onUpdatePolicy: (policy: ClientPolicy) => void;
   onLogout: () => void;
   onCopyLink: () => void;
 }
@@ -28,6 +30,7 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
   clients,
   customCarriers,
   onSaveNewPolicy,
+  onUpdatePolicy,
   onLogout,
   onCopyLink
 }) => {
@@ -105,6 +108,10 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
     agente: string;
   } | null>(null);
 
+  const [lastSavedPolicyId, setLastSavedPolicyId] = useState<string | null>(null);
+  const [editingPolicy, setEditingPolicy] = useState<ClientPolicy | null>(null);
+  const [portalTab, setPortalTab] = useState<'registro' | 'clientes'>('registro');
+
   // Search filter for seller's own registered policies
   const [searchTableTerm, setSearchTableTerm] = useState('');
 
@@ -169,8 +176,10 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
     }));
 
     const finalCarrier = carrier.trim() || (tipoPoliza === 'suplementario' ? (companiaSuplementaria || 'ManhattanLife') : 'Oscar');
+    const newPolicyId = 'client-' + Date.now();
 
     onSaveNewPolicy({
+      id: newPolicyId,
       vendedor: currentSeller || 'Vendedor General',
       agente: 'Luis Fernando', // Automático y fijo para el portal del vendedor
       numPoliza: numPoliza.trim(),
@@ -212,6 +221,7 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
       commissions: {}
     });
 
+    setLastSavedPolicyId(newPolicyId);
     setLastSavedSummary({
       nombre: nombre.trim(),
       year: regYear || selectedYear,
@@ -247,10 +257,14 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
     setCompaniaSuplementaria('');
   };
 
-  // Filter seller's own policies
-  const myPolicies = clients.filter(
-    c => (c.vendedor || '').trim().toLowerCase() === (currentSeller || '').trim().toLowerCase()
-  );
+  // Filter strictly to seller's own policies
+  const normalizeSellerKey = (name?: string) =>
+    (name || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  const sellerKey = normalizeSellerKey(currentSeller);
+  const myPolicies = sellerKey
+    ? clients.filter(c => normalizeSellerKey(c.vendedor) === sellerKey)
+    : [];
 
   const filteredMyPolicies = myPolicies.filter(c => {
     if (!searchTableTerm.trim()) return true;
@@ -259,7 +273,13 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
       (c.nombre || '').toLowerCase().includes(term) ||
       (c.carrier || '').toLowerCase().includes(term) ||
       (c.numPoliza || '').toLowerCase().includes(term) ||
-      (c.estatus || '').toLowerCase().includes(term)
+      (c.estatus || '').toLowerCase().includes(term) ||
+      (c.telefono || '').toLowerCase().includes(term) ||
+      (c.direccion || '').toLowerCase().includes(term) ||
+      (c.estadoUSA || '').toLowerCase().includes(term) ||
+      (c.nombrePlan || '').toLowerCase().includes(term) ||
+      (c.email || '').toLowerCase().includes(term) ||
+      (c.ssn || '').toLowerCase().includes(term)
     );
   });
 
@@ -272,10 +292,10 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
             Portal Exclusivo de Carga de Ventas
           </span>
           <h2 className="text-xl font-black text-white">
-            Ingreso de Nuevas Pólizas (Vendedor / Agente: <span className="underline decoration-amber-300">{currentSeller || 'Cargando...'}</span>)
+            Portal de Vendedor: <span className="underline decoration-amber-300">{currentSeller || 'Cargando...'}</span>
           </h2>
           <p className="text-xs text-amber-100 mt-1">
-            Llena todos los datos del cliente vendido. Se guardará automáticamente con estatus <strong>"Nuevo"</strong> en el año {selectedYear} para que administración procese la emisión.
+            Sube nuevas aplicaciones o consulta y corrige los datos de tus propios clientes cuando lo necesites.
           </p>
         </div>
 
@@ -298,29 +318,59 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
         </div>
       </div>
 
-      {/* Mandatory WhatsApp Documentation Notice */}
-      <div className="p-4 bg-emerald-500/10 border-2 border-emerald-500/30 rounded-2xl flex items-center space-x-3 text-emerald-900 shadow-sm">
-        <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-xl font-bold shrink-0">
-          <MessageSquare className="w-5 h-5" />
-        </div>
-        <div>
-          <h4 className="text-xs font-black uppercase tracking-wider text-emerald-800">
-            Nota de Documentación Obligatoria
-          </h4>
-          <p className="text-xs font-extrabold text-emerald-950">
-            Se debe pasar la imagen o documento del cliente por WhatsApp al equipo de emisión una vez guardado.
-          </p>
-        </div>
+      {/* Quick Mode Switcher: Subir Nueva Aplicación vs Mis Clientes (Ver / Corregir) */}
+      <div className="bg-white p-2 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setPortalTab('registro')}
+          className={`flex-1 min-w-[200px] px-4 py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer ${
+            portalTab === 'registro'
+              ? 'bg-emerald-600 text-white shadow'
+              : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          <Plus className="w-4 h-4" />
+          <span>Subir Nueva Aplicación</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPortalTab('clientes')}
+          className={`flex-1 min-w-[200px] px-4 py-2.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer ${
+            portalTab === 'clientes'
+              ? 'bg-amber-600 text-white shadow'
+              : 'bg-amber-50/70 text-amber-900 hover:bg-amber-100 border border-amber-200'
+          }`}
+        >
+          <Edit2 className="w-4 h-4" />
+          <span>Mis Clientes ({myPolicies.length}) — Ver / Corregir Datos</span>
+        </button>
       </div>
 
-      {/* Registration Form */}
-      <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-lg max-w-4xl mx-auto">
-        <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mb-4 flex items-center pb-2 border-b border-slate-100 gap-2">
-          <Plus className="w-4 h-4 text-amber-600" />
-          <span>Formulario Completo de Registro de Póliza</span>
-        </h3>
+      {portalTab === 'registro' && (
+        <>
+          {/* Mandatory WhatsApp Documentation Notice */}
+          <div className="p-4 bg-emerald-500/10 border-2 border-emerald-500/30 rounded-2xl flex items-center space-x-3 text-emerald-900 shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-xl font-bold shrink-0">
+              <MessageSquare className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-xs font-black uppercase tracking-wider text-emerald-800">
+                Nota de Documentación Obligatoria
+              </h4>
+              <p className="text-xs font-extrabold text-emerald-950">
+                Se debe pasar la imagen o documento del cliente por WhatsApp al equipo de emisión una vez guardado.
+              </p>
+            </div>
+          </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5 text-xs">
+          {/* Registration Form */}
+          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-lg max-w-4xl mx-auto">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mb-4 flex items-center pb-2 border-b border-slate-100 gap-2">
+              <Plus className="w-4 h-4 text-amber-600" />
+              <span>Formulario Completo de Registro de Póliza</span>
+            </h3>
+
+            <form onSubmit={handleSubmit} className="space-y-5 text-xs">
           {/* Header Row: Vendedor, Agente NPN Fijo, Año de Registro, Número Póliza */}
           <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
@@ -1028,6 +1078,8 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
           </div>
         </form>
       </div>
+        </>
+      )}
 
       {/* Success Modal Popup */}
       {showSuccessModal && lastSavedSummary && (
@@ -1079,7 +1131,21 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              {lastSavedPolicyId && clients.some(c => c.id === lastSavedPolicyId) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const saved = clients.find(c => c.id === lastSavedPolicyId);
+                    setShowSuccessModal(false);
+                    if (saved) setEditingPolicy(saved);
+                  }}
+                  className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>Corregir algún dato</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowSuccessModal(false)}
@@ -1098,10 +1164,10 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
               <FileCheck className="w-4 h-4 text-amber-600" />
-              <span>Mis Pólizas Registradas</span>
+              <span>Mis Clientes y Pólizas Registradas ({myPolicies.length})</span>
             </h3>
             <span className="text-[11px] text-slate-500 mt-0.5 block">
-              Historial de clientes cargados por <strong>{currentSeller}</strong> (Agente Oficial NPN: <strong>Luis Fernando</strong>)
+              Solo ves los clientes cargados por <strong>{currentSeller}</strong> • Haz clic en <strong>"Ver / Corregir"</strong> en cualquier cliente para revisar sus datos y corregir dirección, teléfono, plan o cualquier campo (sin opción de borrar).
             </span>
           </div>
 
@@ -1110,11 +1176,11 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
               type="text"
               value={searchTableTerm}
               onChange={e => setSearchTableTerm(e.target.value)}
-              placeholder="Buscar en mis pólizas..."
-              className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white text-slate-900 w-full sm:w-48 focus:outline-none focus:ring-1 focus:ring-amber-500"
+              placeholder="Buscar por nombre, dirección, teléfono..."
+              className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white text-slate-900 w-full sm:w-64 focus:outline-none focus:ring-1 focus:ring-amber-500"
             />
             <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
-              {myPolicies.length} pólizas
+              {filteredMyPolicies.length} {filteredMyPolicies.length === 1 ? 'póliza' : 'pólizas'}
             </span>
           </div>
         </div>
@@ -1123,6 +1189,7 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-900 text-slate-200 uppercase font-bold text-[10px] whitespace-nowrap">
               <tr>
+                <th className="px-2.5 py-2">Acción</th>
                 <th className="px-2.5 py-2">Estatus</th>
                 <th className="px-2.5 py-2">Tipo Póliza</th>
                 <th className="px-2.5 py-2">Nombre y apellido</th>
@@ -1134,13 +1201,14 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
                 <th className="px-2.5 py-2">Plan</th>
                 <th className="px-2.5 py-2">Prima ($)</th>
                 <th className="px-2.5 py-2">Teléfono</th>
+                <th className="px-2.5 py-2">Dirección / Estado</th>
                 <th className="px-2.5 py-2">Pago</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
               {filteredMyPolicies.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="p-6 text-center text-slate-400 font-semibold">
+                  <td colSpan={14} className="p-6 text-center text-slate-400 font-semibold">
                     {searchTableTerm ? 'No se encontraron pólizas con esa búsqueda.' : 'Aún no tienes pólizas registradas.'}
                   </td>
                 </tr>
@@ -1152,7 +1220,26 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
                   const activeMembers = calculateActiveMembers(c);
 
                   return (
-                    <tr key={c.id} className="hover:bg-slate-50 transition">
+                    <tr
+                      key={c.id}
+                      onClick={() => setEditingPolicy(c)}
+                      className="hover:bg-amber-50/40 transition cursor-pointer"
+                      title={`Clic para ver o corregir los datos de ${c.nombre || 'esta aplicación'}`}
+                    >
+                      {/* 0. Ver / Corregir */}
+                      <td className="px-2.5 py-1.5 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPolicy(c)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white border border-amber-300 text-[10px] font-black transition inline-flex items-center gap-1 cursor-pointer shadow-2xs"
+                          title="Ver todos los datos y corregir si hubo algún error"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <Edit2 className="w-3 h-3" />
+                          <span>Ver / Corregir</span>
+                        </button>
+                      </td>
+
                       {/* 1. Estatus */}
                       <td className="px-2.5 py-1.5 whitespace-nowrap">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-black inline-flex items-center gap-1 shadow-2xs border ${statusStyle.badgeClass}`}>
@@ -1228,7 +1315,20 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
                       {/* 10. Teléfono */}
                       <td className="px-2.5 py-1.5 whitespace-nowrap text-xs">📞 {c.telefono || '-'}</td>
 
-                      {/* 11. Pago */}
+                      {/* 11. Dirección / Estado */}
+                      <td className="px-2.5 py-1.5 whitespace-nowrap text-xs" title={c.direccion || 'Sin dirección'}>
+                        <span className="inline-flex items-center gap-1 max-w-[180px] truncate text-slate-700 font-medium">
+                          <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate">{c.direccion || '-'}</span>
+                          {c.estadoUSA && (
+                            <span className="px-1 py-0.2 rounded bg-slate-100 text-slate-700 text-[9px] font-black shrink-0">
+                              {c.estadoUSA}
+                            </span>
+                          )}
+                        </span>
+                      </td>
+
+                      {/* 12. Pago */}
                       <td className="px-2.5 py-1.5 whitespace-nowrap">
                         <span className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
                           isPaid ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-rose-100 text-rose-800 border border-rose-300'
@@ -1244,6 +1344,18 @@ export const SalesPortalView: React.FC<SalesPortalViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Modal de Corrección para Vendedores (Solo edición, sin borrar) */}
+      <SellerEditPolicyModal
+        isOpen={!!editingPolicy}
+        policy={editingPolicy}
+        customCarriers={customCarriers}
+        onClose={() => setEditingPolicy(null)}
+        onSave={updated => {
+          onUpdatePolicy(updated);
+          setEditingPolicy(null);
+        }}
+      />
     </div>
   );
 };

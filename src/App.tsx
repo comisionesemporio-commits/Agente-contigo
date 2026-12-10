@@ -658,6 +658,18 @@ export default function App() {
     const finalAge = clientData.edad || calculateAgeFromDBO(usDbo);
     const existingIdx = clients.findIndex(c => c.id === clientId);
     const isNew = existingIdx < 0;
+    const existing = !isNew ? clients[existingIdx] : null;
+
+    // Seguridad para vendedores: solo pueden editar sus propias aplicaciones y nunca alterar estatus/vendedor/agente/comisiones
+    if (currentRole === 'vendedor' && existing) {
+      const normalizeSellerKey = (name?: string) =>
+        (name || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const ownerMatches = normalizeSellerKey(existing.vendedor) === normalizeSellerKey(currentSeller);
+      if (!ownerMatches) {
+        showToast('Acción no permitida', 'Solo puedes corregir tus propias aplicaciones registradas.', 'error');
+        return;
+      }
+    }
 
     // Normalizar lista de dependientes y preservar estatus migratorio
     const cleanDeps = (clientData.dependientesList || []).map(d => ({
@@ -670,14 +682,26 @@ export default function App() {
       id: clientId,
       dbo: usDbo,
       edad: finalAge,
-      estatus: isNew ? (clientData.estatus || 'Nuevo') : (clientData.estatus || 'Activo'),
+      estatus: isNew
+        ? (clientData.estatus || 'Nuevo')
+        : (currentRole === 'vendedor' && existing ? existing.estatus : (clientData.estatus || 'Activo')),
+      vendedor: currentRole === 'vendedor' && existing
+        ? existing.vendedor
+        : (currentRole === 'vendedor' ? (currentSeller || clientData.vendedor || 'Vendedor General') : clientData.vendedor),
+      agente: currentRole === 'vendedor' && existing ? existing.agente : clientData.agente,
+      docStatus: currentRole === 'vendedor' && existing ? existing.docStatus : clientData.docStatus,
+      commissions: currentRole === 'vendedor' && existing ? existing.commissions : clientData.commissions,
       tipoPoliza: clientData.tipoPoliza || 'obama',
       companiaSuplementaria: clientData.companiaSuplementaria || '',
       dependientesList: cleanDeps,
       datosDependientes: JSON.stringify(cleanDeps),
       numDependientes: cleanDeps.filter(d => d.aplica !== false).length,
-      ingresoFecha: clientData.ingresoFecha ? formatToUSDate(clientData.ingresoFecha) : getCurrentFormattedDateAndYear().dateUS,
-      createdDate: clientData.createdDate ? formatToUSDate(clientData.createdDate) : getCurrentFormattedDateAndYear().dateUS
+      ingresoFecha: (currentRole === 'vendedor' && existing)
+        ? existing.ingresoFecha
+        : (clientData.ingresoFecha ? formatToUSDate(clientData.ingresoFecha) : getCurrentFormattedDateAndYear().dateUS),
+      createdDate: (currentRole === 'vendedor' && existing)
+        ? existing.createdDate
+        : (clientData.createdDate ? formatToUSDate(clientData.createdDate) : getCurrentFormattedDateAndYear().dateUS)
     };
 
     let updated: ClientPolicy[];
@@ -705,6 +729,8 @@ export default function App() {
 
     if (isNew) {
       showToast('¡Nuevo Registro Guardado!', `Póliza de ${fullClient.nombre} guardada con estatus "${fullClient.estatus}" para administración.`, 'success');
+    } else if (currentRole === 'vendedor') {
+      showToast('¡Corrección Guardada!', `Los datos de ${fullClient.nombre} se actualizaron correctamente.`, 'success');
     } else {
       showToast('Guardado', `Expediente de ${fullClient.nombre} actualizado correctamente.`, 'success');
     }
@@ -713,6 +739,10 @@ export default function App() {
   };
 
   const handleDeleteClient = (clientId: string) => {
+    if (currentRole === 'vendedor') {
+      showToast('Acción no permitida', 'Los vendedores no pueden eliminar aplicaciones.', 'error');
+      return;
+    }
     const updated = clients.filter(c => c.id !== clientId);
     setClients(updated);
     saveClients(updated);
@@ -1811,6 +1841,7 @@ export default function App() {
                 clients={clients}
                 customCarriers={customCarriers}
                 onSaveNewPolicy={handleSaveClient}
+                onUpdatePolicy={handleSaveClient}
                 onLogout={handleLogout}
                 onCopyLink={copySalesPortalLink}
               />
